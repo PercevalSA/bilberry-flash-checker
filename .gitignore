@@ -20,6 +20,7 @@ prod_key.txt
 .cache
 .config
 .copilot
+.dotnet
 .gnome
 .gnupg
 .lesshst
