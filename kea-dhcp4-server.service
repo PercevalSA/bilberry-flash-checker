@@ -1,0 +1,12 @@
+[Unit]
+Description=Kea DHCP4 Server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStartPre=/bin/mkdir -p /var/run/kea
+ExecStartPre=/bin/mkdir -p /var/lib/kea
+ExecStart=/usr/sbin/kea-dhcp4 -c /etc/kea/kea-dhcp4-server.conf
+
+[Install]
+WantedBy=multi-user.target
