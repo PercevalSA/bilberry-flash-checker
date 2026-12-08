@@ -1,0 +1,33 @@
+# generic 
+Bureau
+Documents
+Downloads
+Images
+Modèles
+Musique
+Public
+snap
+Téléchargements
+Vidéos
+
+# bilberry
+*.mender
+flash
+prod_key.txt
+
+# hidden files.
+.bash*
+.cache
+.config
+.copilot
+.gnome
+.gnupg
+.lesshst
+.local
+.profile
+.ssh
+.sudo_as_admin_successful
+.vim
+.viminfo
+.vscode
+.vscode-shared
