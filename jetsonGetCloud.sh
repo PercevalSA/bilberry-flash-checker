@@ -34,7 +34,7 @@ PY
 # MAIN
 
 if [ "$EUID" -ne 0 ]; then
-    echo "Requesting root privileges..."
+    echo "🫚 Obtention des privilèges root"
     exec sudo -E bash "$0" "$@"
 fi
 
@@ -45,10 +45,24 @@ if ! ping -c 1 -W 2 google.com >/dev/null 2>&1; then
 fi
 
 INTERNET_INTERFACE=$(ip route get 8.8.8.8 | awk '{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1)}')
-echo "Internet interface: $INTERNET_INTERFACE"
+echo "☎️ Interface Internet : $INTERNET_INTERFACE"
 
 echo "🔌 Branchez le cable réseau à LAN1 de la Xavier et au PC."
-read -r -p "🚦 Une fois que les LED s'allument sur l'interface 🟠🟢 (Xavier ou PC), Appuyez sur Entrée pour continuer."
+echo "🚦 Une fois que les LED s'allument sur l'interface (Xavier ou PC)"
+echo -n "Appuyez sur Entrée pour continuer "
+
+while true; do
+    echo -n -e "\rAppuyez sur Entrée pour continuer 🟠"
+    sleep 0.5
+    echo -n -e "\rAppuyez sur Entrée pour continuer 🟢"
+    sleep 0.5
+done &
+ANIMATION_PID=$!
+
+read -r
+kill "$ANIMATION_PID" 2>/dev/null
+wait "$ANIMATION_PID" 2>/dev/null
+echo "OK 🟢"
 
 ssh-keygen -f "$HOME/.ssh/known_hosts" -R '192.168.10.100'
 
@@ -60,23 +74,23 @@ for interface_path in /sys/class/net/*; do
 
     # Exclude wireless interfaces
     if [ -d "$interface_path/wireless" ]; then
-        echo "interface réseau sans fil ignorée: ${interface}";
+        echo "Interface réseau sans fil ignorée: ${interface}";
         continue
     fi
 
     echo "Interface réseau detectée: ${interface}" 
 
     # configure interface with a valid IP
-    ip addr flush dev ${interface}
-    ip addr add 192.168.10.1/24 dev ${interface}
-    ip link set ${interface} up
+    ip addr flush dev "${interface}"
+    ip addr add 192.168.10.1/24 dev "${interface}"
+    ip link set "${interface}" up
 
     # configure internet sharing
     sudo sysctl -w net.ipv4.ip_forward=1
-    sudo iptables -t nat -A POSTROUTING -o ${INTERNET_INTERFACE} -j MASQUERADE
-    sudo iptables -A FORWARD -i ${interface} -o ${INTERNET_INTERFACE} -j ACCEPT
-    sudo iptables -A FORWARD -i ${INTERNET_INTERFACE} -o ${interface} -m state --state RELATED,ESTABLISHED
-    sudo iptables -A FORWARD -i ${INTERNET_INTERFACE} -o ${interface} -m conntrack --ctstate RELATED,ESTABLISHED
+    sudo iptables -t nat -A POSTROUTING -o "${INTERNET_INTERFACE}" -j MASQUERADE
+    sudo iptables -A FORWARD -i "${interface}" -o "${INTERNET_INTERFACE}" -j ACCEPT
+    sudo iptables -A FORWARD -i "${INTERNET_INTERFACE}" -o "${interface}" -m state --state RELATED,ESTABLISHED
+    sudo iptables -A FORWARD -i "${INTERNET_INTERFACE}" -o "${interface}" -m conntrack --ctstate RELATED,ESTABLISHED
 
     echo "Configuration du server DHCP Kea"
 
@@ -86,10 +100,9 @@ for interface_path in /sys/class/net/*; do
     # configure kea with the eth internet name
     configure_kea ${interface}
 
-    # restart kea service
-    systemctl restart kea-dhcp4-server
-
-    for i in seq 0 3; do
+    echo -n "Redémarrage du serveur DHCP kea"
+    systemctl restart kea-dhcp4-server    
+    for _ in seq 0 3; do
         echo -n ".";
         sleep 1;
     done
@@ -98,11 +111,13 @@ for interface_path in /sys/class/net/*; do
     if systemctl is-active --quiet kea-dhcp4-server; then
         echo "Le server Kea DHCP fonctionne"
     else
-        echo "ERREUR: le serveur dhcp kea n'est pas correctement configuré -> vérifiez que la jetson est correctement flashée, vérifiez que le câble réseau est bien branché sur le LAN1 de la Jetson. Sinon, appelez Camille."
+        echo "ERREUR: le serveur dhcp kea n'est pas correctement configuré";
+        echo "vérifiez que la jetson est correctement flashée, vérifiez que le câble réseau est bien branché sur le LAN1 de la Jetson.";
+        echo "Sinon, appelez Camille.";
         exit 1
     fi
 
-    echo "Configuration réseau terminée, en attente de réponse de la jetson."
+    echo -n "Configuration réseau terminée, en attente de réponse de la jetson."
     sleep 5
 
     for ((j=0; j<3; j++)); do
@@ -112,17 +127,17 @@ for interface_path in /sys/class/net/*; do
             break
         fi
         # check IP present on interface
-        if ! ip a show ${interface} | grep -q 'inet 192\.168\.10\.1/'; then
+        if ! ip a show "${interface}" | grep -q 'inet 192\.168\.10\.1/'; then
             echo "ERREUR: configuration réseau perdue, nouvel essai"
             break
         fi
 
-        echo -n "Vérification de la présence de la Jetson"
-        for ((j=0; j<3; j++)); do
+        for ((k=0; k<3; k++)); do
             echo -n "."
             # check for jetson presence
             if ! ping -c 1 -W 2 192.168.10.100 >/dev/null 2>&1; then
-                echo "ERREUR: la jetson n'est pas présente sur le réseau"
+                echo " ";
+                echo "ERREUR: la jetson n'est pas présente sur le réseau";
                 break
             fi
         done
@@ -145,7 +160,7 @@ for interface_path in /sys/class/net/*; do
         if ssh -i /home/xdeviro/.ssh/prod_key -q bilberry@192.168.10.100 "sudo systemctl status device-activation-agent 2>/dev/null | grep -q 'FAILURE'"; then
             ssh -i /home/xdeviro/.ssh/prod_key -q bilberry@192.168.10.100 "sudo systemctl restart device-activation-agent"
         
-            echo "Activation du device en cours.."
+            echo "Activation du device en cours..."
         fi
         sleep 5
     done
@@ -157,7 +172,7 @@ for interface_path in /sys/class/net/*; do
     iptables -t mangle -F
     iptables -X
 
-    ip address del 192.168.10.1/24 dev ${interface}
+    ip address del 192.168.10.1/24 dev "${interface}"
 done
 
 echo "Failure. Retry a few times then call Camille."
