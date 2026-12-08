@@ -64,7 +64,7 @@ kill "$ANIMATION_PID" 2>/dev/null
 wait "$ANIMATION_PID" 2>/dev/null
 echo "...OK 🟢"
 
-ssh-keygen -f "$HOME/.ssh/known_hosts" -R '192.168.10.100'
+ssh-keygen -f "$HOME/.ssh/known_hosts" -R '192.168.10.1'
 
 for interface_path in /sys/class/net/*; do
     interface=$(basename "$interface_path")
@@ -82,7 +82,7 @@ for interface_path in /sys/class/net/*; do
 
     # configure interface with a valid IP
     ip addr flush dev "${interface}"
-    ip addr add 192.168.10.1/24 dev "${interface}"
+    ip addr add 192.168.10.100/24 dev "${interface}"
     ip link set "${interface}" up
 
     # configure internet sharing
@@ -92,17 +92,19 @@ for interface_path in /sys/class/net/*; do
     sudo iptables -A FORWARD -i "${INTERNET_INTERFACE}" -o "${interface}" -m state --state RELATED,ESTABLISHED
     sudo iptables -A FORWARD -i "${INTERNET_INTERFACE}" -o "${interface}" -m conntrack --ctstate RELATED,ESTABLISHED
 
+    sudo iptables -A INPUT -i "$interface" -s 192.168.10.0/24 -p udp --dport 123 -j ACCEPT
+    
     echo "Configuration du server DHCP Kea"
-
     # delete  all former kea leases
     rm -f /var/lib/kea/*
 
     # configure kea with the eth internet name
     configure_kea "${interface}"
 
-    echo -n "Redémarrage du serveur DHCP kea"
+    echo -n "Redémarrage des serveur DHCP kea"
     systemctl restart kea-dhcp4-server    
-    for _ in seq 0 3; do
+    # systemctl restart chrony    
+    for _ in seq 0 4; do
         echo -n ".";
         sleep 1;
     done
@@ -117,25 +119,31 @@ for interface_path in /sys/class/net/*; do
         exit 1
     fi
 
+    # if ! sudo ss -lunp | grep -q ':123'; then
+    #     echo "ERROR: Chrony is not listening on UDP 123 🔴"
+    #     exit 1
+    # fi
+    # echo "Chrony NTP server is running 🟢"
+
     echo -n "Configuration réseau terminée, en attente de réponse de la jetson."
     sleep 5
 
     for ((j=0; j<3; j++)); do
         # check internet again
         if ! ping -c 1 -W 2 google.com >/dev/null 2>&1; then
-            echo "ERREUR: connexion internet perdue, nouvel essai 🔴"
+            echo "ERREUR: connexion internet perdue, nouvel essai 🟠"
             break
         fi
         # check IP present on interface
-        if ! ip a show "${interface}" | grep -q 'inet 192\.168\.10\.1/'; then
-            echo "ERREUR: configuration réseau perdue, nouvel essai 🔴"
+        if ! ip a show "${interface}" | grep -q 'inet 192\.168\.10\.100/'; then
+            echo "ERREUR: configuration réseau perdue, nouvel essai 🟠"
             break
         fi
 
         for ((k=0; k<3; k++)); do
             echo -n "."
             # check for jetson presence
-            if ! ping -c 1 -W 2 192.168.10.100 >/dev/null 2>&1; then
+            if ! ping -c 1 -W 2 192.168.10.1 >/dev/null 2>&1; then
                 echo " ";
                 echo "ERREUR: la jetson n'est pas présente sur le réseau 🔴";
                 break
@@ -143,22 +151,23 @@ for interface_path in /sys/class/net/*; do
         done
 
         # check the jetson has internet
-        if ssh -o StrictHostKeyChecking=no -i "$HOME"/.ssh/prod_key -q bilberry@192.168.10.100 "ping -c 1 -W 2 google.com &>/dev/null"; then
+        if ssh -o StrictHostKeyChecking=no -i "$HOME"/.ssh/prod_key -q bilberry@192.168.10.1 "ping -c 1 -W 2 google.com &>/dev/null"; then
             echo "Internet OK sur la xavier 🟢"
         else
-            echo "Pas de connexion internet sur la xavier, nouvel essai"
+            echo "Pas de connexion internet sur la xavier, nouvel essai 🟠"
+            sleep 5
             break
         fi
         
         # check status of device activation
         echo "Vérification de l'activation du device dans le cloud"
-        if ssh -i "$HOME"/.ssh/prod_key -q bilberry@192.168.10.100 "sudo systemctl status device-activation-agent 2>/dev/null | grep -qE 'Great Success|Succeeded'"; then
+        if ssh -i "$HOME"/.ssh/prod_key -q bilberry@192.168.10.1 "sudo systemctl status device-activation-agent 2>/dev/null | grep -qE 'Great Success|Succeeded'"; then
             echo "🎉 Great Success"
             echo "Merci de vous connecter à Mender et de vérifier que le nouveau device $(ssh -i "$HOME"/.ssh/prod_key -q bilberry@192.168.10.100 'mender-device-identity') est bien présent."
             exit 0
         fi
-        if ssh -i "$HOME"/.ssh/prod_key -q bilberry@192.168.10.100 "sudo systemctl status device-activation-agent 2>/dev/null | grep -q 'FAILURE'"; then
-            ssh -i "$HOME"/.ssh/prod_key -q bilberry@192.168.10.100 "sudo systemctl restart device-activation-agent"
+        if ssh -i "$HOME"/.ssh/prod_key -q bilberry@192.168.10.1 "sudo systemctl status device-activation-agent 2>/dev/null | grep -q 'FAILURE'"; then
+            ssh -i "$HOME"/.ssh/prod_key -q bilberry@192.168.10.1 "sudo systemctl restart device-activation-agent"
             echo -n "L'activation du device est encore en cours."
         fi
         for _ in seq 0 5; do
@@ -176,7 +185,7 @@ for interface_path in /sys/class/net/*; do
     iptables -t mangle -F
     iptables -X
 
-    ip address del 192.168.10.1/24 dev "${interface}"
+    ip address del 192.168.10.100/24 dev "${interface}"
 done
 
 echo "Failure. Retry a few times then call Camille."
