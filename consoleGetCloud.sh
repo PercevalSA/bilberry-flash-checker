@@ -47,7 +47,7 @@ PY
 # MAIN
 
 if [ "$EUID" -ne 0 ]; then
-    echo "🫚  Obtention des privilèges root"
+    echo "🫚 Obtention des privilèges root"
     exec sudo -E bash "$0" "$@"
 fi
 
@@ -58,7 +58,7 @@ if ! ping -c 1 -W 2 google.com >/dev/null 2>&1; then
 fi
 
 INTERNET_INTERFACE=$(ip route get 8.8.8.8 | awk '{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1)}')
-echo "☎️  Interface Internet : $INTERNET_INTERFACE"
+echo "☎️ Interface Internet : $INTERNET_INTERFACE"
 
 echo "🔌 Branchez le cable réseau à LAN1 de la Console et au PC."
 echo "🚦 Une fois que les LED s'allument sur l'interface (Console ou PC)"

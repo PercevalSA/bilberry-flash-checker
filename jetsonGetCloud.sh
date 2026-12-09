@@ -47,7 +47,7 @@ PY
 # MAIN
 
 if [ "$EUID" -ne 0 ]; then
-    echo "🫚  Obtention des privilèges root"
+    echo "🫚 Obtention des privilèges root"
     exec sudo -E bash "$0" "$@"
 fi
 
@@ -58,7 +58,7 @@ if ! ping -c 1 -W 2 google.com >/dev/null 2>&1; then
 fi
 
 INTERNET_INTERFACE=$(ip route get 8.8.8.8 | awk '{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1)}')
-echo "☎️  Interface Internet : $INTERNET_INTERFACE"
+echo "☎️ Interface Internet : $INTERNET_INTERFACE"
 
 echo "🔌 Branchez le cable réseau à LAN1 de la Xavier et au PC."
 echo "🚦 Une fois que les LED s'allument sur l'interface (Xavier ou PC)"
@@ -108,13 +108,13 @@ for interface_path in /sys/class/net/*; do
     sudo iptables -A INPUT -i "$interface" -s 192.168.10.0/24 -p udp --dport 123 -j ACCEPT
     
     echo -n "🔧 Configuration du server DHCP Kea"
-    # delete  all former kea leases
+    # delete all former kea leases
     rm -f /var/lib/kea/*
 
     # configure kea with the eth internet name
     configure_kea "${interface}" "192.168.10.42"
 
-    systemctl restart kea-dhcp4-server    
+    systemctl restart kea-dhcp4-server
     for _ in seq 0 4; do
         echo -n ".";
         sleep 1;
