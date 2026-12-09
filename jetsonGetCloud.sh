@@ -59,20 +59,20 @@ echo "☎️  Interface Internet : $INTERNET_INTERFACE"
 
 echo "🔌 Branchez le cable réseau à LAN1 de la Xavier et au PC."
 echo "🚦 Une fois que les LED s'allument sur l'interface (Xavier ou PC)"
-echo -n "Appuyez sur Entrée pour continuer "
+echo -n "Appuyez sur Entrée pour continuer... "
 
 while true; do
-    echo -n -e "\rAppuyez sur Entrée pour continuer 🟠"
+    echo -n -e "\rAppuyez sur Entrée pour continuer... 🟠"
     sleep 0.5
-    echo -n -e "\rAppuyez sur Entrée pour continuer 🟢"
+    echo -n -e "\rAppuyez sur Entrée pour continuer... 🟢"
     sleep 0.5
 done &
 ANIMATION_PID=$!
 
-read -r
+read -r -s
 kill "$ANIMATION_PID" 2>/dev/null
 wait "$ANIMATION_PID" 2>/dev/null
-echo "...OK 🟢"
+echo -e "\rAppuyez sur Entrée pour continuer... 🟢 OK"
 
 ssh-keygen -f "$HOME/.ssh/known_hosts" -R '192.168.10.1'
 
@@ -130,7 +130,7 @@ for interface_path in /sys/class/net/*; do
 
     echo -n "Configuration réseau terminée, en attente de réponse de la jetson"
 
-    for ((k=0; k<3; k++)); do
+    for ((k=0; k<4; k++)); do
         echo -n "."
         sleep 1
     done
@@ -167,7 +167,7 @@ for interface_path in /sys/class/net/*; do
         echo "Vérification de l'activation du device dans le cloud"
         if SSH "sudo systemctl status device-activation-agent 2>/dev/null | grep -qE 'Great Success|Succeeded'"; then
             echo "🎉 Great Success"
-            echo "Merci de vous connecter à Mender et de vérifier que le nouveau device $(SSH 'mender-device-identity') est bien présent."
+            echo "Merci de vous connecter à https://hosted.mender.io et de vérifier que le nouveau device $(SSH 'mender-device-identity') est bien présent."
             exit 0
         fi
         if SSH "sudo systemctl status device-activation-agent 2>/dev/null | grep -q 'FAILURE'"; then
@@ -180,7 +180,7 @@ for interface_path in /sys/class/net/*; do
         fi
 
         echo "ERREUR: Impossible de vérifier que la Jetson est correctement authentifiée dans le cloud et sur mender 🔴"
-        sleep 2
+        sleep 1
     done
 
     # CLEANUP
