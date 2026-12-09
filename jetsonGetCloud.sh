@@ -12,6 +12,7 @@ GATEWAY_ADDR="$2"
 
 python3 - "$KEA_CONFIG" "$ETH_INTERFACE" "$GATEWAY_ADDR" <<'PY'
 import json
+import re
 import sys
 
 config_file = sys.argv[1]
@@ -22,13 +23,15 @@ with open(config_file, "r") as f:
     content = f.read()
 
 # Remove JSON comments (Kea supports JSON comments)
-import re
 content = re.sub(r'(?m)^\s*//.*$', '', content)
-
 config = json.loads(content)
 
 config["Dhcp4"]["interfaces-config"]["interfaces"] = [interface]
-for option in config["Dhcp4"]["subnet4"][0]["option-data"]:
+
+subnet = config["Dhcp4"]["subnet4"][0]
+subnet["subnet"] = "192.168.10.0/24"
+subnet["pools"] = [{"pool": "192.168.10.1 - 192.168.10.1"}]
+for option in subnet["option-data"]:
     if option["name"] == "routers":
         option["data"] = gateway
 

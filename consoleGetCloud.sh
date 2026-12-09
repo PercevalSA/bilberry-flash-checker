@@ -22,6 +22,7 @@ gateway = sys.argv[3]
 with open(config_file, "r") as f:
     content = f.read()
 
+# Remove JSON comments (Kea supports JSON comments)
 content = re.sub(r"(?m)^\s*//.*$", "", content)
 config = json.loads(content)
 
