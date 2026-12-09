@@ -52,7 +52,7 @@ fi
 
 # check internet connection
 if ! ping -c 1 -W 2 google.com >/dev/null 2>&1; then
-    echo "ERREUR: pas de connexion internet 🔴"
+    echo "🔴 ERREUR: pas de connexion internet"
     exit 1
 fi
 
@@ -61,12 +61,12 @@ echo "☎️  Interface Internet : $INTERNET_INTERFACE"
 
 echo "🔌 Branchez le cable réseau à LAN1 de la Console et au PC."
 echo "🚦 Une fois que les LED s'allument sur l'interface (Console ou PC)"
-echo -n "Appuyez sur Entrée pour continuer... "
+echo -n "⏳ Appuyez sur Entrée pour continuer... "
 
 while true; do
-    echo -n -e "\rAppuyez sur Entrée pour continuer... 🟠"
+    echo -n -e "\r⏳ Appuyez sur Entrée pour continuer... 🟠"
     sleep 0.5
-    echo -n -e "\rAppuyez sur Entrée pour continuer... 🟢"
+    echo -n -e "\r⏳ Appuyez sur Entrée pour continuer... 🟢"
     sleep 0.5
 done &
 ANIMATION_PID=$!
@@ -74,7 +74,7 @@ ANIMATION_PID=$!
 read -r -s
 kill "$ANIMATION_PID" 2>/dev/null
 wait "$ANIMATION_PID" 2>/dev/null
-echo -e "\rAppuyez sur Entrée pour continuer... 🟢 OK"
+echo -e "\r✅ Appuyez sur Entrée pour continuer... OK"
 
 ssh-keygen -f "$HOME/.ssh/known_hosts" -R '192.168.0.5'
 
@@ -86,11 +86,11 @@ for interface_path in /sys/class/net/*; do
 
     # Exclude wireless interfaces
     if [ -d "$interface_path/wireless" ]; then
-        echo "Interface réseau sans fil ignorée: ${interface}";
+        echo "📶 Interface réseau sans fil ignorée: ${interface}";
         continue
     fi
 
-    echo "Interface réseau detectée: ${interface}"
+    echo "🔍 Interface réseau detectée: ${interface}"
 
     # configure interface with a valid IP
     ip addr flush dev "${interface}"
@@ -106,7 +106,7 @@ for interface_path in /sys/class/net/*; do
 
     sudo iptables -A INPUT -i "$interface" -s 192.168.0.0/24 -p udp --dport 123 -j ACCEPT
 
-    echo -n "Configuration du serveur DHCP Kea"
+    echo -n "🔧 Configuration du serveur DHCP Kea"
     # delete all former kea leases
     rm -f /var/lib/kea/*
 
@@ -117,18 +117,18 @@ for interface_path in /sys/class/net/*; do
         echo -n "."
         sleep 1
     done
-    echo "Kea DHCP configuré sur l'interface ${interface}"
+    echo "✅ Kea DHCP configuré sur l'interface ${interface}"
 
     if systemctl is-active --quiet kea-dhcp4-server; then
-        echo "Le serveur Kea DHCP fonctionne 🟢"
+        echo "✅ Le serveur Kea DHCP fonctionne"
     else
-        echo "ERREUR: le serveur dhcp kea n'est pas correctement configuré 🔴"
-        echo "Vérifiez que la Console est correctement flashée, vérifiez que le câble réseau est bien branché sur le LAN1 de la Console."
-        echo "Sinon, appelez Camille."
+        echo "🔴 ERREUR: le serveur dhcp kea n'est pas correctement configuré"
+        echo "🔎 Vérifiez que la Console est correctement flashée, vérifiez que le câble réseau est bien branché sur le LAN1 de la Console."
+        echo "📞 Sinon, appelez Camille."
         exit 1
     fi
 
-    echo -n "Configuration réseau terminée, en attente de réponse de la Console"
+    echo -n "⏳ Configuration réseau terminée, en attente de réponse de la Console"
 
     for ((k=0; k<4; k++)); do
         echo -n "."
@@ -138,56 +138,56 @@ for interface_path in /sys/class/net/*; do
     for ((j=0; j<3; j++)); do
         # check internet again
         if ! ping -c 1 -W 2 google.com >/dev/null 2>&1; then
-            echo "ERREUR: connexion internet perdue, nouvel essai 🟠"
+            echo "🟠 ERREUR: connexion internet perdue, nouvel essai"
             break
         fi
 
         # check IP present on interface
         if ! ip a show "${interface}" | grep -q 'inet 192\.168\.0\.1/'; then
-            echo "ERREUR: configuration réseau perdue, nouvel essai 🟠"
+            echo "🟠 ERREUR: configuration réseau perdue, nouvel essai"
             break
         fi
 
         # check for console presence
         if ! ping -c 1 -W 2 192.168.0.5 >/dev/null 2>&1; then
             echo " "
-            echo "ERREUR: la Console n'est pas présente sur le réseau 🔴"
+            echo "🔴 ERREUR: la Console n'est pas présente sur le réseau"
             break
         fi
 
         # check the console has internet
         if SSH "ping -c 1 -W 2 google.com &>/dev/null"; then
-            echo "Internet OK sur la Console 🟢"
+            echo "✅ Internet OK sur la Console"
         else
-            echo "Pas de connexion internet sur la Console, nouvel essai 🟠"
+            echo "🟠 Pas de connexion internet sur la Console, nouvel essai"
             sleep 2
             break
         fi
 
         # check status of device activation
-        echo "Vérification de l'activation du device dans le cloud"
+        echo "☁️ Vérification de l'activation du device dans le cloud"
         if SSH "sudo systemctl status device-activation-agent 2>/dev/null | grep -qE 'Great Success|Succeeded'"; then
             echo "🎉 Great Success"
-            echo "Merci de vous connecter à https://hosted.mender.io et de vérifier que le nouveau device $(SSH 'mender-device-identity') est bien présent."
-            echo "All good here. Il faut coller une étiquette avec le gcloud id sur le device."
+            echo "ℹ️ Merci de vous connecter à https://hosted.mender.io et de vérifier que le nouveau device $(SSH 'mender-device-identity') est bien présent."
+            echo "🏷️ All good here. Il faut coller une étiquette avec le gcloud id sur le device."
             exit 0
         fi
 
         if SSH "sudo systemctl status device-activation-agent 2>/dev/null | grep -q 'FAILURE'"; then
             SSH "sudo systemctl restart device-activation-agent"
-            echo -n "L'activation du device est encore en cours."
+            echo -n "⏳ L'activation du device est encore en cours."
             for _ in seq 0 5; do
                 echo -n "."
                 sleep 1
             done
         fi
 
-        echo "ERREUR: Impossible de vérifier que la Console est correctement authentifiée dans le cloud et sur Mender 🔴"
+        echo "🔴 ERREUR: Impossible de vérifier que la Console est correctement authentifiée dans le cloud et sur Mender"
         sleep 1
     done
 
     # CLEANUP
-    echo "Nettoyage des configurations réseau et pare-feu"
+    echo "🧹 Nettoyage des configurations réseau et pare-feu"
     iptables -F
     iptables -t nat -F
     iptables -t mangle -F
@@ -196,5 +196,5 @@ for interface_path in /sys/class/net/*; do
     ip address del 192.168.0.1/24 dev "${interface}"
 done
 
-echo "ERREUR. Essayer de nouveau quelques fois puis appelez Camille 🔴"
+echo "🔴 ERREUR. Essayer de nouveau quelques fois puis appelez Camille"
 exit 1
