@@ -7,9 +7,10 @@ request. Le paquet est disponible comme artefact de workflow; lors d'un tag,
 il est également publié dans la release GitHub correspondante. Utilisez des
 tags de version Debian, par exemple `v1.2.3`.
 
-Le paquet `Architecture: all` installe `jetsonGetCloud.sh` sous la commande
-`jetson-get-cloud`. Il vise Ubuntu 20.04 à 26.10 et déclare ses dépendances
-runtime dans les métadonnées du paquet. Pour l'installer avec ses dépendances:
+Le paquet `Architecture: all` installe les deux scripts sous les commandes
+`jetson-get-cloud` et `console-get-cloud`. Il vise Ubuntu 20.04 à 26.10 et
+déclare ses dépendances runtime dans les métadonnées du paquet. Pour l'installer
+avec ses dépendances:
 
 ```sh
 sudo apt install ./bilberry-flash-checker_VERSION_all.deb

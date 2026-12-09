@@ -21,6 +21,8 @@ trap 'rm -rf -- "$PACKAGE_ROOT"' EXIT
 
 install -D -m 0755 "$SCRIPT_DIR/jetsonGetCloud.sh" \
     "$PACKAGE_ROOT/usr/bin/jetson-get-cloud"
+install -D -m 0755 "$SCRIPT_DIR/consoleGetCloud.sh" \
+    "$PACKAGE_ROOT/usr/bin/console-get-cloud"
 
 mkdir -p "$PACKAGE_ROOT/DEBIAN"
 cat > "$PACKAGE_ROOT/DEBIAN/control" <<EOF
@@ -32,8 +34,8 @@ Architecture: all
 Depends: bash, iproute2, iptables, iputils-ping, kea-dhcp4-server, openssh-client, procps, python3, sudo, systemd
 Maintainer: PercevalSA
 Homepage: https://github.com/PercevalSA/bilberry-flash-checker
-Description: Bilberry Jetson cloud flash checker
- Utility to configure network access and check Jetson activation in the cloud.
+Description: Bilberry Jetson and Console cloud flash checker
+ Utilities to configure network access and check device activation in the cloud.
 EOF
 
 mkdir -p "$OUTPUT_DIR"
