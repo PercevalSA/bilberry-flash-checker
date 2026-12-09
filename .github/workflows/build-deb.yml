@@ -11,6 +11,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Configure Git for SHA-256 repositories
+        run: git config --global init.defaultObjectFormat sha256
       - uses: actions/checkout@v4
       - name: Check shell syntax
         run: bash -n jetsonGetCloud.sh packaging/build-deb.sh
