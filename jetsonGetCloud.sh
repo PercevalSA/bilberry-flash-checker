@@ -133,7 +133,7 @@ for interface_path in /sys/class/net/*; do
 
     echo -n "⏳ Configuration réseau terminée, en attente de réponse de la jetson"
 
-    for ((k=0; k<4; k++)); do
+    for ((j=0; j<4; j++)); do
         echo -n "."
         sleep 1
     done
@@ -165,7 +165,16 @@ for interface_path in /sys/class/net/*; do
             sleep 2
             break
         fi
+
+        # restart chrony service on device so that it can sync time with the host
+        SSH "sudo systemctl restart chrony"
         
+        echo "⏳ Attente de l'activation du device dans le cloud (cela peut prendre quelques minutes)"
+        for ((k=0; k<10; k++)); do
+            echo -n "."
+            sleep 1
+        done
+
         # check status of device activation
         echo "☁️ Vérification de l'activation du device dans le cloud"
         if SSH "sudo systemctl status device-activation-agent 2>/dev/null | grep -qE 'Great Success|Succeeded'"; then
