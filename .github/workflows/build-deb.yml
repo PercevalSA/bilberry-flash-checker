@@ -1,0 +1,66 @@
+name: Build Debian package
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check shell syntax
+        run: bash -n jetsonGetCloud.sh packaging/build-deb.sh
+      - name: Build package
+        env:
+          PACKAGE_REF: ${{ github.ref }}
+          PACKAGE_REF_NAME: ${{ github.ref_name }}
+          PACKAGE_COMMIT: ${{ github.sha }}
+        run: |
+          if [[ "$PACKAGE_REF" == refs/tags/* ]]; then
+            PACKAGE_VERSION="${PACKAGE_REF_NAME#v}"
+          else
+            PACKAGE_VERSION="0.0.0+${PACKAGE_COMMIT:0:7}"
+          fi
+          ./packaging/build-deb.sh "$PACKAGE_VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb-package
+          path: dist/*.deb
+          if-no-files-found: error
+          retention-days: 30
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: deb-package
+          path: dist
+      - name: Publish package to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ "$TAG_NAME" == v* ]]; then
+            PACKAGE_VERSION="${TAG_NAME#v}"
+          else
+            PACKAGE_VERSION="$TAG_NAME"
+          fi
+          PACKAGE="dist/bilberry-flash-checker_${PACKAGE_VERSION}_all.deb"
+          if [[ ! -f "$PACKAGE" ]]; then
+            echo "Expected package not found: $PACKAGE" >&2
+            exit 1
+          fi
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" "$PACKAGE" --clobber
+          else
+            gh release create "$TAG_NAME" "$PACKAGE" --generate-notes
+          fi
