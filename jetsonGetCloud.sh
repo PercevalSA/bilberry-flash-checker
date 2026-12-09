@@ -167,13 +167,14 @@ for interface_path in /sys/class/net/*; do
         fi
 
         # restart chrony service on device so that it can sync time with the host
-        SSH "sudo systemctl restart chrony"
+        SSH "sudo systemctl restart chronyd"
         
-        echo "⏳ Attente de l'activation du device dans le cloud (cela peut prendre quelques minutes)"
+        echo -n "⏳ Attente de l'activation du device dans le cloud (cela peut prendre quelques minutes)"
         for ((k=0; k<10; k++)); do
             echo -n "."
             sleep 1
         done
+        echo "."
 
         # check status of device activation
         echo "☁️ Vérification de l'activation du device dans le cloud"
