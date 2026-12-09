@@ -61,8 +61,8 @@ jobs:
             echo "Expected package not found: $PACKAGE" >&2
             exit 1
           fi
-          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" "$PACKAGE" --clobber
+          if gh release view "$TAG_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" "$PACKAGE" --clobber --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$TAG_NAME" "$PACKAGE" --generate-notes
+            gh release create "$TAG_NAME" "$PACKAGE" --generate-notes --repo "$GITHUB_REPOSITORY"
           fi
