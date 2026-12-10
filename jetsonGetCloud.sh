@@ -193,6 +193,8 @@ for interface_path in /sys/class/net/*; do
         fi
 
         echo "🔴 ERREUR: Impossible de vérifier que la Jetson est correctement authentifiée dans le cloud et sur mender"
+        echo "🔎 Logs du service device-activation-agent :"
+        SSH "sudo journalctl -u device-activation-agent --no-pager -n 50"
         sleep 1
     done
 
