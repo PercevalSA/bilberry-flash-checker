@@ -52,6 +52,7 @@ ACTIVE_NETWORK_ADDRESS=""
 function configure_interface_address() {
     local interface="$1"
     local address="$2"
+    local python_status
 
     if [[ "$USE_NETPLAN" == true ]]; then
         NETPLAN_CONFIG_FILE="/etc/netplan/zz-bilberry-flash-checker-${BASHPID}-${interface}.yaml"
@@ -63,7 +64,7 @@ function configure_interface_address() {
 
         ACTIVE_NETWORK_INTERFACE="$interface"
         ACTIVE_NETWORK_ADDRESS="$address"
-        if ! python3 - "$NETPLAN_CONFIG_FILE" "$interface" "$address" <<'PY'
+        python3 - "$NETPLAN_CONFIG_FILE" "$interface" "$address" <<'PY'
 import json
 import sys
 
@@ -78,7 +79,9 @@ with open(sys.argv[1], "w") as config:
         f"        - {json.dumps(sys.argv[3])}\n"
     )
 PY
-        then
+        python_status=$?
+        if [[ "$python_status" -ne 0 ]]; then
+            echo "🔴 ERREUR: impossible de générer la configuration Netplan temporaire" >&2
             if ! rm -f -- "$NETPLAN_CONFIG_FILE"; then
                 echo "🔴 ERREUR: impossible de supprimer la configuration Netplan temporaire" >&2
                 return 1
