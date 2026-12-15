@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bilberry Flash Checker — dépôt Ubuntu</title>
+  <style>
+    body { font: 16px/1.6 system-ui, sans-serif; margin: 3rem auto; max-width: 760px; padding: 0 1.25rem; color: #202124; }
+    h1, h2 { line-height: 1.25; }
+    pre { overflow-x: auto; padding: 1rem; background: #f3f4f6; border-radius: 6px; }
+    code { font-family: ui-monospace, monospace; }
+    a { color: #0969da; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Bilberry Flash Checker</h1>
+    <p>Ce dépôt APT pour Ubuntu est publié sur GitHub Pages. Il distribue le paquet
+      <code>bilberry-flash-checker</code>, qui installe les commandes
+      <code>jetson-get-cloud</code> et <code>console-get-cloud</code>.</p>
+
+    <h2>Installation</h2>
+    <p>Importez la clé qui signe le dépôt, ajoutez la source APT, puis installez le paquet :</p>
+    <pre><code>sudo install -d -m 0755 /usr/share/keyrings
+curl -fsSL https://percevalsa.github.io/bilberry-flash-checker/archive-keyring.asc \
+  | sudo tee /usr/share/keyrings/bilberry-flash-checker.asc &gt; /dev/null
+echo "deb [signed-by=/usr/share/keyrings/bilberry-flash-checker.asc] https://percevalsa.github.io/bilberry-flash-checker stable main" \
+  | sudo tee /etc/apt/sources.list.d/bilberry-flash-checker.list
+sudo apt update
+sudo apt install bilberry-flash-checker</code></pre>
+
+    <h2>Architecture et versions</h2>
+    <p>Le paquet est indépendant de l’architecture et le dépôt fournit les index APT
+      pour amd64, arm64, armhf, i386, ppc64el, riscv64 et s390x. Une nouvelle version
+      de développement est publiée à chaque push sur la branche principale; les
+      tags, par exemple <code>v1.2.3</code>, publient les versions de release.</p>
+
+    <p>Le code source et les versions sont disponibles sur
+      <a href="https://github.com/PercevalSA/bilberry-flash-checker">GitHub</a>.</p>
+  </main>
+</body>
+</html>
