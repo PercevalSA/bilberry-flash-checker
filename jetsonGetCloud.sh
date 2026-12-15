@@ -105,7 +105,7 @@ function configure_interface_address() {
                 return 1
             fi
             ACTIVE_NM_TEMP_CONNECTION_NAME="$nm_temp_connection_name"
-            if ! ACTIVE_NM_TEMP_CONNECTION_UUID="$(nmcli -g UUID connection show "$ACTIVE_NM_TEMP_CONNECTION_NAME")"; then
+            if ! ACTIVE_NM_TEMP_CONNECTION_UUID="$(nmcli -g connection.uuid connection show "$ACTIVE_NM_TEMP_CONNECTION_NAME")"; then
                 echo "🔴 ERREUR: impossible de retrouver le profil NetworkManager temporaire sur ${interface}" >&2
                 return 1
             fi
