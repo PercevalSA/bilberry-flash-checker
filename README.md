@@ -19,10 +19,11 @@ sudo apt install ./bilberry-flash-checker_VERSION_all.deb
 Le paquet peut aussi être construit localement avec
 `./packaging/build-deb.sh VERSION`; le fichier résultant est placé dans `dist/`.
 
-Les scripts détectent Netplan lorsqu'il est installé et qu'une configuration
-existe sous `/etc/netplan`. Dans ce cas, l'adresse IP fixe est appliquée avec un
-fichier Netplan temporaire, retiré puis réappliqué au nettoyage du script; le
-port réseau est ensuite éteint et rallumé. Si NetworkManager avait un profil
-actif sur cette interface, le script le réactive avec `nmcli` pour restaurer la
-configuration sélectionnée dans l'interface graphique Ubuntu. Si Netplan n'est
-pas utilisé, les scripts conservent la configuration existante via `ip addr`.
+Pour chaque interface, les scripts utilisent d'abord NetworkManager si celui-ci
+est actif et gère l'interface. L'adresse fixe est appliquée via un profil
+NetworkManager non persistant (`save no`); au nettoyage, ce profil temporaire
+est supprimé puis le profil initial est réactivé par son UUID. Si NetworkManager
+ne gère pas l'interface mais qu'une configuration Netplan existe, les scripts
+appliquent un fichier Netplan temporaire, le retirent puis réappliquent la
+configuration d'origine en redémarrant le lien. En dernier recours, ils
+conservent la configuration existante via `ip addr`.

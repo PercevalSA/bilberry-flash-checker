@@ -45,33 +45,90 @@ PY
 }
 
 USE_NETPLAN=false
+NETWORK_CONFIG_METHOD=""
 NETPLAN_CONFIG_FILE=""
 ACTIVE_NETWORK_INTERFACE=""
 ACTIVE_NETWORK_ADDRESS=""
 ACTIVE_NM_CONNECTION_UUID=""
+ACTIVE_NM_TEMP_CONNECTION_NAME=""
+ACTIVE_NM_TEMP_CONNECTION_UUID=""
 
 function configure_interface_address() {
     local interface="$1"
     local address="$2"
     local python_status
 
-    if [[ "$USE_NETPLAN" == true ]]; then
-        NETPLAN_CONFIG_FILE="/etc/netplan/zz-bilberry-flash-checker-${BASHPID}-${interface}.yaml"
-        if [[ -e "$NETPLAN_CONFIG_FILE" ]]; then
-            echo "🔴 ERREUR: le fichier Netplan existe déjà: $NETPLAN_CONFIG_FILE" >&2
-            NETPLAN_CONFIG_FILE=""
+    if command -v nmcli >/dev/null 2>&1 && systemctl is-active --quiet NetworkManager; then
+        local nm_managed
+        if ! nm_managed="$(nmcli -g GENERAL.NM-MANAGED device show "$interface")"; then
+            echo "🔴 ERREUR: impossible de détecter si NetworkManager gère ${interface}" >&2
             return 1
         fi
 
-        if command -v nmcli >/dev/null 2>&1 && systemctl is-active --quiet NetworkManager; then
+        if [[ "$nm_managed" == "yes" ]]; then
             local nm_connection_uuid
-            if nm_connection_uuid="$(nmcli -g GENERAL.CON-UUID device show "$interface")"; then
-                if [[ "$nm_connection_uuid" != "--" ]]; then
-                    ACTIVE_NM_CONNECTION_UUID="$nm_connection_uuid"
-                fi
-            else
-                echo "🟠 Impossible de lire le profil NetworkManager actif sur ${interface}; le reset utilisera Netplan et le cycle du lien." >&2
+            if ! nm_connection_uuid="$(nmcli -g GENERAL.CON-UUID device show "$interface")"; then
+                echo "🔴 ERREUR: impossible de lire le profil NetworkManager de ${interface}" >&2
+                return 1
             fi
+
+            if [[ -z "$nm_connection_uuid" || "$nm_connection_uuid" == "--" ]]; then
+                if ! nmcli device connect "$interface"; then
+                    echo "🔴 ERREUR: impossible d'activer une connexion NetworkManager sur ${interface}" >&2
+                    return 1
+                fi
+                if ! nm_connection_uuid="$(nmcli -g GENERAL.CON-UUID device show "$interface")"; then
+                    echo "🔴 ERREUR: impossible de lire le profil NetworkManager activé sur ${interface}" >&2
+                    return 1
+                fi
+            fi
+
+            if [[ -z "$nm_connection_uuid" || "$nm_connection_uuid" == "--" ]]; then
+                echo "🔴 ERREUR: aucun profil NetworkManager actif sur ${interface}" >&2
+                return 1
+            fi
+
+            NETWORK_CONFIG_METHOD="network-manager"
+            ACTIVE_NETWORK_INTERFACE="$interface"
+            ACTIVE_NETWORK_ADDRESS="$address"
+            ACTIVE_NM_CONNECTION_UUID="$nm_connection_uuid"
+            local nm_temp_connection_name="bilberry-flash-checker-${BASHPID}-${interface}"
+            if ! nmcli connection add save no type ethernet ifname "$interface" \
+                con-name "$nm_temp_connection_name" connection.autoconnect no \
+                ipv4.method manual ipv4.addresses "$address" ipv4.never-default yes \
+                ipv6.method ignore; then
+                echo "🔴 ERREUR: impossible d'appliquer l'adresse fixe avec NetworkManager sur ${interface}" >&2
+                NETWORK_CONFIG_METHOD=""
+                ACTIVE_NETWORK_INTERFACE=""
+                ACTIVE_NETWORK_ADDRESS=""
+                ACTIVE_NM_CONNECTION_UUID=""
+                return 1
+            fi
+            ACTIVE_NM_TEMP_CONNECTION_NAME="$nm_temp_connection_name"
+            if ! ACTIVE_NM_TEMP_CONNECTION_UUID="$(nmcli -g UUID connection show "$ACTIVE_NM_TEMP_CONNECTION_NAME")"; then
+                echo "🔴 ERREUR: impossible de retrouver le profil NetworkManager temporaire sur ${interface}" >&2
+                return 1
+            fi
+            if [[ -z "$ACTIVE_NM_TEMP_CONNECTION_UUID" || "$ACTIVE_NM_TEMP_CONNECTION_UUID" == "--" ]]; then
+                echo "🔴 ERREUR: le profil NetworkManager temporaire n'a pas d'UUID valide" >&2
+                return 1
+            fi
+            if ! nmcli connection up uuid "$ACTIVE_NM_TEMP_CONNECTION_UUID" ifname "$interface"; then
+                echo "🔴 ERREUR: impossible d'activer le profil NetworkManager temporaire sur ${interface}" >&2
+                return 1
+            fi
+            return 0
+        fi
+    fi
+
+    if [[ "$USE_NETPLAN" == true ]]; then
+        NETWORK_CONFIG_METHOD="netplan"
+        NETPLAN_CONFIG_FILE="/etc/netplan/zz-bilberry-flash-checker-${BASHPID}-${interface}.yaml"
+        if [[ -e "$NETPLAN_CONFIG_FILE" ]]; then
+            echo "🔴 ERREUR: le fichier Netplan existe déjà: $NETPLAN_CONFIG_FILE" >&2
+            NETWORK_CONFIG_METHOD=""
+            NETPLAN_CONFIG_FILE=""
+            return 1
         fi
 
         ACTIVE_NETWORK_INTERFACE="$interface"
@@ -99,9 +156,12 @@ PY
                 return 1
             fi
             NETPLAN_CONFIG_FILE=""
+            NETWORK_CONFIG_METHOD=""
             ACTIVE_NETWORK_INTERFACE=""
             ACTIVE_NETWORK_ADDRESS=""
             ACTIVE_NM_CONNECTION_UUID=""
+            ACTIVE_NM_TEMP_CONNECTION_NAME=""
+            ACTIVE_NM_TEMP_CONNECTION_UUID=""
             return 1
         fi
 
@@ -123,18 +183,24 @@ PY
                 ACTIVE_NETWORK_INTERFACE=""
                 ACTIVE_NETWORK_ADDRESS=""
                 ACTIVE_NM_CONNECTION_UUID=""
+                ACTIVE_NM_TEMP_CONNECTION_NAME=""
+                ACTIVE_NM_TEMP_CONNECTION_UUID=""
+                NETWORK_CONFIG_METHOD=""
             fi
             return 1
         fi
     else
+        NETWORK_CONFIG_METHOD="ip"
         ACTIVE_NETWORK_INTERFACE="$interface"
         ACTIVE_NETWORK_ADDRESS="$address"
         if ! ip addr flush dev "$interface"; then
+            NETWORK_CONFIG_METHOD=""
             ACTIVE_NETWORK_INTERFACE=""
             ACTIVE_NETWORK_ADDRESS=""
             return 1
         fi
         if ! ip addr add "$address" dev "$interface"; then
+            NETWORK_CONFIG_METHOD=""
             ACTIVE_NETWORK_INTERFACE=""
             ACTIVE_NETWORK_ADDRESS=""
             return 1
@@ -144,7 +210,24 @@ PY
 }
 
 function reset_interface_address() {
-    if [[ "$USE_NETPLAN" == true ]]; then
+    if [[ "$NETWORK_CONFIG_METHOD" == "network-manager" ]]; then
+        if [[ -n "$ACTIVE_NM_TEMP_CONNECTION_UUID" ]]; then
+            if ! nmcli connection delete uuid "$ACTIVE_NM_TEMP_CONNECTION_UUID"; then
+                echo "🔴 ERREUR: impossible de supprimer le profil NetworkManager temporaire" >&2
+                return 1
+            fi
+        elif [[ -n "$ACTIVE_NM_TEMP_CONNECTION_NAME" ]]; then
+            if ! nmcli connection delete id "$ACTIVE_NM_TEMP_CONNECTION_NAME"; then
+                echo "🔴 ERREUR: impossible de supprimer le profil NetworkManager temporaire" >&2
+                return 1
+            fi
+        fi
+
+        if ! nmcli connection up uuid "$ACTIVE_NM_CONNECTION_UUID" ifname "$ACTIVE_NETWORK_INTERFACE"; then
+            echo "🔴 ERREUR: impossible de réactiver le profil NetworkManager d'origine sur ${ACTIVE_NETWORK_INTERFACE}" >&2
+            return 1
+        fi
+    elif [[ "$NETWORK_CONFIG_METHOD" == "netplan" ]]; then
         if [[ -n "$NETPLAN_CONFIG_FILE" ]]; then
             rm -f -- "$NETPLAN_CONFIG_FILE" || return 1
             NETPLAN_CONFIG_FILE=""
@@ -162,18 +245,16 @@ function reset_interface_address() {
             echo "🔴 ERREUR: impossible de rallumer l'interface ${ACTIVE_NETWORK_INTERFACE}" >&2
             return 1
         fi
-        if [[ -n "$ACTIVE_NM_CONNECTION_UUID" ]] \
-            && ! nmcli connection up uuid "$ACTIVE_NM_CONNECTION_UUID" ifname "$ACTIVE_NETWORK_INTERFACE"; then
-            echo "🔴 ERREUR: impossible de réactiver le profil NetworkManager d'origine sur ${ACTIVE_NETWORK_INTERFACE}" >&2
-            return 1
-        fi
-    elif [[ -n "$ACTIVE_NETWORK_INTERFACE" ]]; then
+    elif [[ "$NETWORK_CONFIG_METHOD" == "ip" && -n "$ACTIVE_NETWORK_INTERFACE" ]]; then
         ip address del "$ACTIVE_NETWORK_ADDRESS" dev "$ACTIVE_NETWORK_INTERFACE" || return 1
     fi
 
+    NETWORK_CONFIG_METHOD=""
     ACTIVE_NETWORK_INTERFACE=""
     ACTIVE_NETWORK_ADDRESS=""
     ACTIVE_NM_CONNECTION_UUID=""
+    ACTIVE_NM_TEMP_CONNECTION_NAME=""
+    ACTIVE_NM_TEMP_CONNECTION_UUID=""
 }
 
 function cleanup_network_configuration() {
@@ -207,9 +288,9 @@ echo "☎️ Interface Internet : $INTERNET_INTERFACE"
 if command -v netplan >/dev/null 2>&1 \
     && find -L /etc/netplan -maxdepth 1 -type f \( -name '*.yaml' -o -name '*.yml' \) -print -quit 2>/dev/null | grep -q .; then
     USE_NETPLAN=true
-    echo "🔧 Netplan détecté : l'adresse fixe sera appliquée via Netplan"
+    echo "🔧 Netplan est disponible pour les interfaces non gérées par NetworkManager"
 else
-    echo "🔧 Netplan non utilisé : l'adresse fixe sera appliquée avec ip addr"
+    echo "🔧 Pas de configuration Netplan : ip addr sera utilisé si NetworkManager ne gère pas l'interface"
 fi
 
 echo "🔌 Branchez le cable réseau à LAN1 de la Xavier et au PC."
@@ -250,6 +331,11 @@ for interface_path in /sys/class/net/*; do
         echo "🔴 ERREUR: impossible de configurer l'adresse fixe sur ${interface}"
         exit 1
     fi
+    case "$NETWORK_CONFIG_METHOD" in
+        network-manager) echo "🔧 Adresse fixe temporaire appliquée via NetworkManager" ;;
+        netplan) echo "🔧 Adresse fixe temporaire appliquée via Netplan" ;;
+        ip) echo "🔧 Adresse fixe temporaire appliquée via ip addr" ;;
+    esac
 
     # configure internet sharing
     sudo sysctl --write --quiet net.ipv4.ip_forward=1
