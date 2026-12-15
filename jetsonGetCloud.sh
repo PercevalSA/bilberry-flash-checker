@@ -48,6 +48,7 @@ USE_NETPLAN=false
 NETPLAN_CONFIG_FILE=""
 ACTIVE_NETWORK_INTERFACE=""
 ACTIVE_NETWORK_ADDRESS=""
+ACTIVE_NM_CONNECTION_UUID=""
 
 function configure_interface_address() {
     local interface="$1"
@@ -60,6 +61,17 @@ function configure_interface_address() {
             echo "🔴 ERREUR: le fichier Netplan existe déjà: $NETPLAN_CONFIG_FILE" >&2
             NETPLAN_CONFIG_FILE=""
             return 1
+        fi
+
+        if command -v nmcli >/dev/null 2>&1 && systemctl is-active --quiet NetworkManager; then
+            local nm_connection_uuid
+            if nm_connection_uuid="$(nmcli -g GENERAL.CON-UUID device show "$interface")"; then
+                if [[ "$nm_connection_uuid" != "--" ]]; then
+                    ACTIVE_NM_CONNECTION_UUID="$nm_connection_uuid"
+                fi
+            else
+                echo "🟠 Impossible de lire le profil NetworkManager actif sur ${interface}; le reset utilisera Netplan et le cycle du lien." >&2
+            fi
         fi
 
         ACTIVE_NETWORK_INTERFACE="$interface"
@@ -89,6 +101,7 @@ PY
             NETPLAN_CONFIG_FILE=""
             ACTIVE_NETWORK_INTERFACE=""
             ACTIVE_NETWORK_ADDRESS=""
+            ACTIVE_NM_CONNECTION_UUID=""
             return 1
         fi
 
@@ -109,6 +122,7 @@ PY
             else
                 ACTIVE_NETWORK_INTERFACE=""
                 ACTIVE_NETWORK_ADDRESS=""
+                ACTIVE_NM_CONNECTION_UUID=""
             fi
             return 1
         fi
@@ -148,12 +162,18 @@ function reset_interface_address() {
             echo "🔴 ERREUR: impossible de rallumer l'interface ${ACTIVE_NETWORK_INTERFACE}" >&2
             return 1
         fi
+        if [[ -n "$ACTIVE_NM_CONNECTION_UUID" ]] \
+            && ! nmcli connection up uuid "$ACTIVE_NM_CONNECTION_UUID" ifname "$ACTIVE_NETWORK_INTERFACE"; then
+            echo "🔴 ERREUR: impossible de réactiver le profil NetworkManager d'origine sur ${ACTIVE_NETWORK_INTERFACE}" >&2
+            return 1
+        fi
     elif [[ -n "$ACTIVE_NETWORK_INTERFACE" ]]; then
         ip address del "$ACTIVE_NETWORK_ADDRESS" dev "$ACTIVE_NETWORK_INTERFACE" || return 1
     fi
 
     ACTIVE_NETWORK_INTERFACE=""
     ACTIVE_NETWORK_ADDRESS=""
+    ACTIVE_NM_CONNECTION_UUID=""
 }
 
 function cleanup_network_configuration() {
