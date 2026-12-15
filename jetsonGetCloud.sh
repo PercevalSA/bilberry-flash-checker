@@ -44,6 +44,114 @@ with open(config_file, "w") as f:
 PY
 }
 
+USE_NETPLAN=false
+NETPLAN_CONFIG_FILE=""
+ACTIVE_NETWORK_INTERFACE=""
+ACTIVE_NETWORK_ADDRESS=""
+
+function configure_interface_address() {
+    local interface="$1"
+    local address="$2"
+
+    if [[ "$USE_NETPLAN" == true ]]; then
+        NETPLAN_CONFIG_FILE="/etc/netplan/zz-bilberry-flash-checker-${BASHPID}-${interface}.yaml"
+        if [[ -e "$NETPLAN_CONFIG_FILE" ]]; then
+            echo "🔴 ERREUR: le fichier Netplan existe déjà: $NETPLAN_CONFIG_FILE" >&2
+            NETPLAN_CONFIG_FILE=""
+            return 1
+        fi
+
+        ACTIVE_NETWORK_INTERFACE="$interface"
+        ACTIVE_NETWORK_ADDRESS="$address"
+        if ! python3 - "$NETPLAN_CONFIG_FILE" "$interface" "$address" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], "w") as config:
+    config.write(
+        "network:\n"
+        "  version: 2\n"
+        "  ethernets:\n"
+        f"    {json.dumps(sys.argv[2])}:\n"
+        "      dhcp4: false\n"
+        "      addresses:\n"
+        f"        - {json.dumps(sys.argv[3])}\n"
+    )
+PY
+        then
+            if ! rm -f -- "$NETPLAN_CONFIG_FILE"; then
+                echo "🔴 ERREUR: impossible de supprimer la configuration Netplan temporaire" >&2
+                return 1
+            fi
+            NETPLAN_CONFIG_FILE=""
+            ACTIVE_NETWORK_INTERFACE=""
+            ACTIVE_NETWORK_ADDRESS=""
+            return 1
+        fi
+
+        if ! netplan generate || ! netplan apply; then
+            echo "🔴 ERREUR: impossible d'appliquer la configuration Netplan" >&2
+            if ! rm -f -- "$NETPLAN_CONFIG_FILE"; then
+                echo "🔴 ERREUR: impossible de supprimer la configuration Netplan temporaire" >&2
+                return 1
+            fi
+            NETPLAN_CONFIG_FILE=""
+            if ! netplan generate || ! netplan apply; then
+                echo "🔴 ERREUR: impossible de restaurer la configuration Netplan précédente" >&2
+            else
+                ACTIVE_NETWORK_INTERFACE=""
+                ACTIVE_NETWORK_ADDRESS=""
+            fi
+            return 1
+        fi
+    else
+        ACTIVE_NETWORK_INTERFACE="$interface"
+        ACTIVE_NETWORK_ADDRESS="$address"
+        if ! ip addr flush dev "$interface"; then
+            ACTIVE_NETWORK_INTERFACE=""
+            ACTIVE_NETWORK_ADDRESS=""
+            return 1
+        fi
+        if ! ip addr add "$address" dev "$interface"; then
+            ACTIVE_NETWORK_INTERFACE=""
+            ACTIVE_NETWORK_ADDRESS=""
+            return 1
+        fi
+        ip link set "$interface" up || return 1
+    fi
+}
+
+function reset_interface_address() {
+    if [[ "$USE_NETPLAN" == true ]]; then
+        if [[ -n "$NETPLAN_CONFIG_FILE" ]]; then
+            rm -f -- "$NETPLAN_CONFIG_FILE" || return 1
+            NETPLAN_CONFIG_FILE=""
+        fi
+
+        if ! netplan generate || ! netplan apply; then
+            echo "🔴 ERREUR: impossible de restaurer la configuration réseau Netplan" >&2
+            return 1
+        fi
+    elif [[ -n "$ACTIVE_NETWORK_INTERFACE" ]]; then
+        ip address del "$ACTIVE_NETWORK_ADDRESS" dev "$ACTIVE_NETWORK_INTERFACE" || return 1
+    fi
+
+    ACTIVE_NETWORK_INTERFACE=""
+    ACTIVE_NETWORK_ADDRESS=""
+}
+
+function cleanup_network_configuration() {
+    if [[ -n "$ACTIVE_NETWORK_INTERFACE" || -n "$NETPLAN_CONFIG_FILE" ]]; then
+        if ! reset_interface_address; then
+            echo "🔴 ERREUR: la configuration réseau temporaire n'a pas pu être réinitialisée" >&2
+            trap - EXIT
+            exit 1
+        fi
+    fi
+}
+
+trap cleanup_network_configuration EXIT
+
 # MAIN
 
 if [ "$EUID" -ne 0 ]; then
@@ -59,6 +167,14 @@ fi
 
 INTERNET_INTERFACE=$(ip route get 8.8.8.8 | awk '{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1)}')
 echo "☎️ Interface Internet : $INTERNET_INTERFACE"
+
+if command -v netplan >/dev/null 2>&1 \
+    && find -L /etc/netplan -maxdepth 1 -type f \( -name '*.yaml' -o -name '*.yml' \) -print -quit 2>/dev/null | grep -q .; then
+    USE_NETPLAN=true
+    echo "🔧 Netplan détecté : l'adresse fixe sera appliquée via Netplan"
+else
+    echo "🔧 Netplan non utilisé : l'adresse fixe sera appliquée avec ip addr"
+fi
 
 echo "🔌 Branchez le cable réseau à LAN1 de la Xavier et au PC."
 echo "🚦 Une fois que les LED s'allument sur l'interface (Xavier ou PC)"
@@ -93,10 +209,11 @@ for interface_path in /sys/class/net/*; do
 
     echo "🔍 Interface réseau detectée: ${interface}"
 
-    # configure interface with a valid IP
-    ip addr flush dev "${interface}"
-    ip addr add 192.168.10.42/24 dev "${interface}"
-    ip link set "${interface}" up
+    # Configure the interface with a valid IP.
+    if ! configure_interface_address "$interface" "192.168.10.42/24"; then
+        echo "🔴 ERREUR: impossible de configurer l'adresse fixe sur ${interface}"
+        exit 1
+    fi
 
     # configure internet sharing
     sudo sysctl --write --quiet net.ipv4.ip_forward=1
@@ -161,7 +278,7 @@ for interface_path in /sys/class/net/*; do
         if SSH "ping -c 1 -W 2 google.com &>/dev/null"; then
             echo "✅ Internet OK sur la xavier"
         else
-            echo "🟠 Pas de connexion internet sur la xavier, nouvel essai"
+            echo "🟠 Pas de connexion internet sur la xavier"
             sleep 2
             break
         fi
@@ -205,7 +322,9 @@ for interface_path in /sys/class/net/*; do
     iptables -t mangle -F
     iptables -X
 
-    ip address del 192.168.10.42/24 dev "${interface}"
+    if ! reset_interface_address; then
+        echo "🔴 ERREUR: impossible de réinitialiser la configuration réseau de ${interface}"
+    fi
 done
 
 echo "🔴 ERREUR. Essayer de nouveau quelques fois puis appelez Camille"

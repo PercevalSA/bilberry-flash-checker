@@ -15,7 +15,7 @@ jobs:
         run: git config --global init.defaultObjectFormat sha256
       - uses: actions/checkout@v7
       - name: Check shell syntax
-        run: bash -n jetsonGetCloud.sh packaging/build-deb.sh
+        run: bash -n jetsonGetCloud.sh consoleGetCloud.sh packaging/build-deb.sh
       - name: Build package
         env:
           PACKAGE_REF: ${{ github.ref }}

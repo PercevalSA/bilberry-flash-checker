@@ -18,3 +18,9 @@ sudo apt install ./bilberry-flash-checker_VERSION_all.deb
 
 Le paquet peut aussi être construit localement avec
 `./packaging/build-deb.sh VERSION`; le fichier résultant est placé dans `dist/`.
+
+Les scripts détectent Netplan lorsqu'il est installé et qu'une configuration
+existe sous `/etc/netplan`. Dans ce cas, l'adresse IP fixe est appliquée avec un
+fichier Netplan temporaire, retiré et réappliqué au nettoyage du script. Si
+Netplan n'est pas utilisé, les scripts conservent la configuration existante via
+`ip addr`.
