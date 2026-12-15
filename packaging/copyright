@@ -1,0 +1,8 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: bilberry-flash-checker
+Source: https://github.com/PercevalSA/bilberry-flash-checker
+
+Files: *
+Copyright: 2026 Bilberry SAS
+License: Proprietary
+ All rights reserved.

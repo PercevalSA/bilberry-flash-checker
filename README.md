@@ -18,6 +18,9 @@ sudo apt install ./bilberry-flash-checker_VERSION_all.deb
 
 Le paquet peut aussi être construit localement avec
 `./packaging/build-deb.sh VERSION`; le fichier résultant est placé dans `dist/`.
+Les métadonnées identifient Bilberry SAS comme éditeur et mainteneur, renvoient
+vers le dépôt GitHub et déclarent le logiciel propriétaire. Le texte de licence
+est fourni dans `/usr/share/doc/bilberry-flash-checker/copyright`.
 
 Pour chaque interface, les scripts utilisent d'abord NetworkManager si celui-ci
 est actif et gère l'interface. L'adresse fixe est appliquée via un profil
