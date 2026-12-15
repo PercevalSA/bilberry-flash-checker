@@ -89,6 +89,11 @@ PY
             return 1
         fi
 
+        if ! chmod 600 "$NETPLAN_CONFIG_FILE"; then
+            echo "🔴 ERREUR: impossible de sécuriser la configuration Netplan temporaire" >&2
+            return 1
+        fi
+
         if ! netplan generate || ! netplan apply; then
             echo "🔴 ERREUR: impossible d'appliquer la configuration Netplan" >&2
             if ! rm -f -- "$NETPLAN_CONFIG_FILE"; then
@@ -130,6 +135,14 @@ function reset_interface_address() {
 
         if ! netplan generate || ! netplan apply; then
             echo "🔴 ERREUR: impossible de restaurer la configuration réseau Netplan" >&2
+            return 1
+        fi
+        if ! ip link set "$ACTIVE_NETWORK_INTERFACE" down; then
+            echo "🔴 ERREUR: impossible d'éteindre l'interface ${ACTIVE_NETWORK_INTERFACE}" >&2
+            return 1
+        fi
+        if ! ip link set "$ACTIVE_NETWORK_INTERFACE" up; then
+            echo "🔴 ERREUR: impossible de rallumer l'interface ${ACTIVE_NETWORK_INTERFACE}" >&2
             return 1
         fi
     elif [[ -n "$ACTIVE_NETWORK_INTERFACE" ]]; then

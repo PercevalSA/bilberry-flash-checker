@@ -21,6 +21,7 @@ Le paquet peut aussi être construit localement avec
 
 Les scripts détectent Netplan lorsqu'il est installé et qu'une configuration
 existe sous `/etc/netplan`. Dans ce cas, l'adresse IP fixe est appliquée avec un
-fichier Netplan temporaire, retiré et réappliqué au nettoyage du script. Si
-Netplan n'est pas utilisé, les scripts conservent la configuration existante via
-`ip addr`.
+fichier Netplan temporaire, retiré puis réappliqué au nettoyage du script; le
+port réseau est ensuite éteint et rallumé pour que l'interface graphique
+Ubuntu recharge son état. Si Netplan n'est pas utilisé, les scripts conservent
+la configuration existante via `ip addr`.
